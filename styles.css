@@ -245,11 +245,21 @@ tr.clickable { cursor: pointer; }
 .slip-group { padding: 12px; margin-bottom: 10px; }
 .slip-head { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 10px 0; }
 @media (min-width: 640px) { .slip-head { grid-template-columns: 1.2fr 1fr 1.2fr; } }
-.slip-items { margin: 0 -12px; }
 .slip-item { display: flex; gap: 10px; align-items: flex-start; cursor: default !important; }
 .slip-item:active { background: none !important; }
 .slip-item.off { opacity: .55; }
 .slip-item img { width: 56px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; flex: none; }
+.slip-item.sel { background: color-mix(in srgb, var(--brand) 8%, transparent); }
+.slip-thumb { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.slip-selbox { margin: 0; gap: 4px; font-size: 12px; }
+.slip-fields select { min-height: 38px; padding: 6px 9px; flex: 1 1 0; min-width: 0; }
+.slip-fields select.need { border-color: var(--warn); }
+.slip-fields .seg { flex: none; }
+.slip-fields .seg button { padding: 5px 10px; }
+.slip-bulk { padding: 12px; margin-top: 10px; }
+.slip-bulk .slip-head { margin: 0; }
+.slip-items.card { padding: 0 12px; margin-top: 10px; }
+.slip-items.card .slip-item { padding: 12px 0; }
 .slip-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .slip-fields .row { gap: 6px; }
 .slip-fields input { min-height: 38px; padding: 6px 9px; }

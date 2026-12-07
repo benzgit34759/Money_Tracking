@@ -104,12 +104,63 @@ const SlipParse = (() => {
     return cands.length && cands[0].score > 0 ? cands[0].v : null;
   }
 
-  function parse(text, now = new Date()) {
-    const t = normalize(text);
-    return { amount: findAmount(t), date: findDate(t, now), text: t };
+  /* ---------- recipient name ---------- */
+  const TITLE = /^(?:นางสาว|นาง|นาย|น\.ส\.?|ด\.ช\.?|ด\.ญ\.?|mrs\.?|mr\.?|ms\.?|miss|บริษัท|บจก\.?|หจก\.?|ร้าน)/i;
+  const LABEL = /^(?:โอนไปยัง|ไปยัง|ไปที่|ชื่อบัญชีผู้รับ|ชื่อผู้รับ|บัญชีผู้รับ|ผู้รับเงิน|ผู้รับ|โอนให้|ชำระให้|ถึง|to|recipient|payee)(?![a-z])\s*[:：]?\s*/i;
+  const ACC = /[xX*•]{2,}|\d{3}-\d-\d{4,5}-\d|\d{3}-\d{3}-\d{3,4}/;
+  const BANK = /^(?:ธ\.|ธนาคาร|bank(?![a-z])|กสิกร|ไทยพาณิชย์|กรุงเทพ|กรุงไทย|กรุงศรี|ทหารไทย|ttb|scb|kbank|ktb|bbl|ออมสิน|gsb|พร้อมเพย์|promptpay|true ?money|ทรูมันนี่|e-?wallet)/i;
+  const NOISE = /จำนวน|ยอด|ค่าธรรมเนียม|เลขที่|รหัส|อ้างอิง|วันที่|เวลา|สำเร็จ|บาท|thb|รายการ|ref|fee|amount|transaction|success|complete|โอนเงิน|ชำระเงิน|สแกน|scan|ตรวจสอบ|บันทึก|memo|ข้อความ|qr/i;
+
+  function nameLike(s) {
+    if (!s) return false;
+    const letters = (s.match(/[ก-๎a-zA-Z]/g) || []).length;
+    const digits = (s.match(/\d/g) || []).length;
+    return letters >= 3 && letters / s.replace(/\s/g, '').length >= 0.6 && digits <= 2 &&
+      !ACC.test(s) && !BANK.test(s) && !NOISE.test(s);
+  }
+  function cleanName(s) {
+    return s.replace(/^[\s:：>→»|\-–—]+/, '').replace(/[\s:：|]+$/, '')
+      .replace(/^(นางสาว|นาง(?!สาว)|นาย|น\.ส\.)(?=[ก-๎])/, '$1 ').trim();
   }
 
-  return { parse, normalize, findAmount, findDate };
+  /** Recipient of a transfer: after a "to" label, else the 2nd titled name, else the name just above the 2nd account number. */
+  function findPayee(t) {
+    const lines = t.split(/\n/).map((s) => s.trim()).filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(LABEL);
+      if (!m) continue;
+      const rest = cleanName(lines[i].slice(m[0].length));
+      if (nameLike(rest)) return rest;
+      for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+        const c = cleanName(lines[j]);
+        if (nameLike(c)) return c;
+      }
+    }
+    const titled = lines.map(cleanName).filter((s) => TITLE.test(s) && nameLike(s));
+    if (titled.length >= 2) return titled[1];
+    const acc = lines.map((s, i) => (ACC.test(s) ? i : -1)).filter((i) => i >= 0);
+    if (acc.length >= 2) {
+      for (let j = acc[1] - 1; j > acc[0]; j--) {
+        const c = cleanName(lines[j]);
+        if (nameLike(c)) return c;
+      }
+    }
+    return '';
+  }
+
+  /** Comparable form of a name: no title, spaces or punctuation. */
+  function payeeKey(s) {
+    return String(s || '').toLowerCase().trim()
+      .replace(/^(?:นางสาว|นาง|นาย|น\.?\s?ส\.?|ด\.?\s?ช\.?|ด\.?\s?ญ\.?|mrs\.?|mr\.?|ms\.?|miss|บริษัท|บจก\.?|หจก\.?)\s*/, '')
+      .replace(/[^a-zก-๎]/g, '');
+  }
+
+  function parse(text, now = new Date()) {
+    const t = normalize(text);
+    return { amount: findAmount(t), date: findDate(t, now), payee: findPayee(t), text: t };
+  }
+
+  return { parse, normalize, findAmount, findDate, findPayee, payeeKey };
 })();
 
 if (typeof module !== 'undefined') module.exports = SlipParse;

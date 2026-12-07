@@ -64,7 +64,7 @@ function download(name, text, type) {
 
 /* ================= constants ================= */
 /** Shown in Settings. Keep in step with CACHE ('moneyapp-v<N>') in sw.js so a phone can tell it got the update. */
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 
 const T_OUT = 'Outgoing transfer';
 const T_IN = 'Incoming transfer';
@@ -1203,7 +1203,7 @@ document.addEventListener('click', async (e) => {
       return openModal(`<h2>เพิ่มรายการ</h2>
         <div class="btns" style="flex-direction:column">
           <button class="btn primary" data-act="add-manual">✏️ ลงรายการเอง</button>
-          <button class="btn" data-act="add-slip">📎 แนบสลิป (อ่านยอดและวันที่ให้อัตโนมัติ)</button>
+          <button class="btn" data-act="add-slip">📎 แนบสลิป (อ่านยอด วันที่ และผู้รับให้อัตโนมัติ)</button>
           <button class="btn" data-act="close">ยกเลิก</button>
         </div>`);
     case 'add-manual': closeModal(); return openForm();
