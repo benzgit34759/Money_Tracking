@@ -56,7 +56,7 @@ async function pumpQueue() {
         it.ocrText = r.text;
         if (r.amount != null && it.amount === '') it.amount = String(r.amount);
         if (r.date && !it.dateTouched) { it.date = r.date; it.dateSrc = 'slip'; }
-        if (r.payee && !it.payeeTouched) { it.payee = r.payee; applyGuess(it); }
+        if (r.payee) { it.payee = r.payee; applyGuess(it); } // kept out of sight: only used to guess the category
         it.status = r.amount != null ? 'done' : 'noamount';
       } catch (e) {
         it.status = 'error';
@@ -138,8 +138,8 @@ async function addFiles(files) {
 /* ---------- view ---------- */
 function renderSlip(v) {
   v.innerHTML = `<div id="slipView">
-    <p class="muted small" style="margin:0 4px 10px">เลือกภาพสลิปทั้งหมดได้ในครั้งเดียว แอปจะอ่าน <b>ยอดเงิน</b> <b>วันที่</b> และ <b>ชื่อผู้รับ</b> ให้ (ในเครื่อง ไม่ต้องต่อเน็ต)
-      ถ้าเคยจ่ายให้ผู้รับคนนี้ จะเดาหมวดจากรายการล่าสุดให้ ตรวจ/แก้หมวดและบัญชีของแต่ละสลิป แล้วกดบันทึกครั้งเดียว</p>
+    <p class="muted small" style="margin:0 4px 10px">เลือกภาพสลิปทั้งหมดได้ในครั้งเดียว แอปจะอ่าน <b>ยอดเงิน</b> และ <b>วันที่</b> ให้ (ในเครื่อง ไม่ต้องต่อเน็ต)
+      ถ้าเคยจ่ายให้ผู้รับในสลิปนี้ จะเดาหมวดจากรายการล่าสุดให้ ตรวจ/แก้หมวดและบัญชีของแต่ละสลิป แล้วกดบันทึกครั้งเดียว</p>
     <div id="slipStatus" class="muted small" style="margin:0 4px 8px">${esc(SL.status)}</div>
     <label class="btn primary slip-pick">+ เลือกภาพสลิป (เลือกได้หลายภาพ)<input type="file" accept="image/*" multiple hidden data-slipfiles></label>
     <div id="slipBulk" class="card slip-bulk"></div>
@@ -209,7 +209,6 @@ function itemHtml(it) {
         <input class="slip-amt" data-if="amount" inputmode="decimal" placeholder="ยอดเงิน" value="${esc(it.amount)}">
         <input type="date" data-if="date" value="${it.date}">
       </div>
-      <div class="row" data-part="payee"><input data-if="payee" placeholder="${it.status === 'queued' || it.status === 'reading' ? 'กำลังอ่านชื่อผู้รับ…' : 'ชื่อผู้รับ (ไม่บังคับ)'}" value="${esc(it.payee)}"></div>
       <div class="row" data-part="acc">
         <select data-if="account" aria-label="บัญชี">${accOptions(it.account)}</select>
         <div class="seg"><button data-imode="expense" class="${it.mode === 'expense' ? 'on' : ''}">จ่าย</button><button data-imode="income" class="${it.mode === 'income' ? 'on' : ''}">รับ</button></div>
@@ -340,7 +339,6 @@ document.addEventListener('change', (e) => {
   if (f === 'include') { it.include = t.checked; it.includeTouched = true; iEl.classList.toggle('off', !it.include); }
   else if (f === 'sel') { it.sel = t.checked; iEl.classList.toggle('sel', it.sel); return renderBulk(); }
   else if (f === 'category') { it.category = t.value; it.catSrc = t.value ? 'user' : ''; it.catTouched = !!t.value; if (!t.value) applyGuess(it); updateItem(it); }
-  else if (f === 'payee') { it.payee = t.value; it.payeeTouched = true; applyGuess(it); updateItem(it); }
   else {
     it[f] = t.value;
     if (f === 'date') { it.dateTouched = true; it.dateSrc = 'user'; }

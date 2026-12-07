@@ -33,17 +33,88 @@ const money0 = (n) => Math.round(n).toLocaleString('th-TH');
 const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + money(Math.abs(n));
 const compact = (n) => (Math.abs(n) >= 1000 ? r2(n / 1000).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + 'k' : money0(n));
 
+/** Amount typed as a sum: "120+35", "3×45", "100/4", "(20+30)*2". A trailing operator is ignored while typing. */
 function evalAmount(s) {
-  s = String(s).replace(/[,\s฿]/g, '');
-  if (!s || !/^[\d.+\-]+$/.test(s)) return NaN;
-  let total = 0;
-  for (const m of s.matchAll(/([+-]?)([\d.]+)/g)) {
-    const n = parseFloat(m[2]);
-    if (isNaN(n)) return NaN;
-    total += m[1] === '-' ? -n : n;
-  }
-  return r2(total);
+  s = String(s ?? '').replace(/[,\s฿]/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/[+\-*/]+$/, '');
+  if (!s || !/^[\d.+\-*/()]+$/.test(s)) return NaN;
+  let i = 0;
+  const factor = () => {
+    if (s[i] === '+' || s[i] === '-') { const neg = s[i++] === '-'; const v = factor(); return neg ? -v : v; }
+    if (s[i] === '(') { i++; const v = expr(); if (s[i++] !== ')') return NaN; return v; }
+    const m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+    if (!m) return NaN;
+    i += m[0].length;
+    return parseFloat(m[0]);
+  };
+  const term = () => {
+    let v = factor();
+    while (s[i] === '*' || s[i] === '/') v = s[i++] === '*' ? v * factor() : v / factor();
+    return v;
+  };
+  const expr = () => {
+    let v = term();
+    while (s[i] === '+' || s[i] === '-') v = s[i++] === '+' ? v + term() : v - term();
+    return v;
+  };
+  const v = expr();
+  return i === s.length && Number.isFinite(v) ? r2(v) : NaN;
 }
+
+/* Phone number keypads have no + − × ÷, so show a small operator bar above the keyboard for amount fields. */
+const CalcBar = (() => {
+  const isAmt = (el) => el && el.tagName === 'INPUT' && el.inputMode === 'decimal';
+  let bar, target = null;
+  const place = () => {
+    const vv = window.visualViewport;
+    bar.style.bottom = vv ? Math.max(0, window.innerHeight - vv.offsetTop - vv.height) + 'px' : '0px';
+  };
+  const preview = () => {
+    const v = target.value, r = evalAmount(v);
+    $('#calcRes').textContent = /\d[+\-*/×÷]/.test(v) && !isNaN(r) ? '= ' + money(r) : '';
+  };
+  const fire = (type) => target.dispatchEvent(new Event(type, { bubbles: true }));
+  function init() {
+    if (!matchMedia('(pointer: coarse)').matches) return; // a real keyboard has the keys
+    bar = document.createElement('div');
+    bar.id = 'calcBar';
+    bar.className = 'calc-bar';
+    bar.hidden = true;
+    bar.innerHTML = ['+', '-', '×', '÷'].map((o) => `<button type="button" data-op="${o}">${o === '-' ? '−' : o}</button>`).join('') +
+      '<span id="calcRes" class="calc-res"></span><button type="button" data-op="=" class="eq">=</button>';
+    document.body.appendChild(bar);
+    bar.addEventListener('pointerdown', (e) => e.preventDefault()); // keep focus, so the keyboard stays up
+    bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-op]');
+      if (!b || !target) return;
+      if (b.dataset.op === '=') {
+        const r = evalAmount(target.value);
+        if (!isNaN(r)) { target.value = String(r); fire('input'); fire('change'); }
+      } else {
+        const op = b.dataset.op, v = target.value, at = target.selectionStart ?? v.length, end = target.selectionEnd ?? at;
+        // replace an operator just before the cursor instead of stacking two
+        const from = at === end && at > 0 && /[+\-×÷*/]/.test(v[at - 1]) && v.slice(0, at - 1) !== '' ? at - 1 : at;
+        target.setRangeText(op, from, end, 'end');
+        fire('input');
+      }
+      preview();
+    });
+    document.addEventListener('focusin', (e) => {
+      if (!isAmt(e.target)) return;
+      target = e.target;
+      bar.hidden = false;
+      place();
+      preview();
+    });
+    document.addEventListener('focusout', (e) => {
+      if (e.target !== target) return;
+      setTimeout(() => { if (!isAmt(document.activeElement)) { bar.hidden = true; target = null; } }, 0);
+    });
+    document.addEventListener('input', (e) => { if (e.target === target) preview(); });
+    window.visualViewport?.addEventListener('resize', () => bar.hidden || place());
+    window.visualViewport?.addEventListener('scroll', () => bar.hidden || place());
+  }
+  return { init };
+})();
 
 function toast(msg) {
   const t = $('#toast');
@@ -64,7 +135,7 @@ function download(name, text, type) {
 
 /* ================= constants ================= */
 /** Shown in Settings. Keep in step with CACHE ('moneyapp-v<N>') in sw.js so a phone can tell it got the update. */
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 
 const T_OUT = 'Outgoing transfer';
 const T_IN = 'Incoming transfer';
@@ -787,7 +858,7 @@ function openForm(t) {
     <div class="seg" id="fMode">
       <button data-m="expense">รายจ่าย</button><button data-m="income">รายรับ</button><button data-m="transfer">โอน</button>
     </div>
-    <label class="amt-box"><span>จำนวนเงิน (พิมพ์ 120+35 ได้)</span><input id="fAmt" class="amount-in" inputmode="decimal" autocomplete="off" placeholder="0" value="${st.amount}"></label>
+    <label class="amt-box"><span>จำนวนเงิน (พิมพ์ 120+35 หรือ 3×45 ได้)</span><input id="fAmt" class="amount-in" inputmode="decimal" autocomplete="off" placeholder="0" value="${st.amount}"></label>
     <div class="chips center" id="fQuick">${[20, 50, 100, 500].map((n) => `<button type="button" class="chip" data-q="${n}">+${n}</button>`).join('')}</div>
     <div id="fCatRow"><input type="hidden" id="fCat"><div class="cgrid" id="fCatGrid"></div></div>
     <div id="fFreqRow"><div class="flabel">ใช้บ่อย</div><div class="chips" id="fFreq"></div></div>
@@ -1203,7 +1274,7 @@ document.addEventListener('click', async (e) => {
       return openModal(`<h2>เพิ่มรายการ</h2>
         <div class="btns" style="flex-direction:column">
           <button class="btn primary" data-act="add-manual">✏️ ลงรายการเอง</button>
-          <button class="btn" data-act="add-slip">📎 แนบสลิป (อ่านยอด วันที่ และผู้รับให้อัตโนมัติ)</button>
+          <button class="btn" data-act="add-slip">📎 แนบสลิป (อ่านยอดและวันที่ให้อัตโนมัติ)</button>
           <button class="btn" data-act="close">ยกเลิก</button>
         </div>`);
     case 'add-manual': closeModal(); return openForm();
@@ -1267,6 +1338,7 @@ $('#fileJson').onchange = async (e) => {
     if (document.readyState === 'loading') await new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true }));
     await DB.open();
     await loadState();
+    CalcBar.init();
   } catch (err) {
     $('#view').innerHTML = `<div class="card pad">เปิดฐานข้อมูลไม่ได้: ${esc(err.message)}</div>`;
     return;
